@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { enquirySchema } from "@/lib/validation/enquiry";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { getAdminContext } from "@/lib/supabase/admin-auth";
 
 export async function POST(request: Request) {
   // 1. Read the incoming request
@@ -66,12 +67,26 @@ export async function POST(request: Request) {
 }
 
 export async function GET() {
-  // This is a temporary development-only endpoint.
-  if (process.env.NODE_ENV !== "development") {
-    return NextResponse.json({ error: "Not found." }, { status: 404 });
+  // Verify the signed-in user and admin membership.
+  const { supabase, userId, isAdmin } = await getAdminContext();
+
+  if (!userId) {
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401 },
+    );
   }
 
-  const { data, error } = await supabaseAdmin
+  if (!isAdmin) {
+    return NextResponse.json(
+      { error: "Administrator access required." },
+      { status: 403 },
+    );
+  }
+
+  // Retrieve enquiries using the authenticated client.
+  // PostgreSQL RLS policies will enforce access.
+  const { data, error } = await supabase
     .from("enquiries")
     .select("id, name, subject, priority, status, created_at")
     .order("created_at", {
@@ -110,11 +125,24 @@ const updateEnquirySchema = z
   .strict();
 
 export async function PATCH(request: Request) {
-  // Development-only endpoint for now.
-  if (process.env.NODE_ENV !== "development") {
-    return NextResponse.json({ error: "Not found." }, { status: 404 });
+  // 1. Verify authentication and administrator membership.
+  const { supabase, userId, isAdmin } = await getAdminContext();
+
+  if (!userId) {
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401 },
+    );
   }
 
+  if (!isAdmin) {
+    return NextResponse.json(
+      { error: "Administrator access required." },
+      { status: 403 },
+    );
+  }
+
+  // 2. Read the request body.
   let body: unknown;
 
   try {
@@ -126,6 +154,7 @@ export async function PATCH(request: Request) {
     );
   }
 
+  // 3. Validate the information.
   const validation = updateEnquirySchema.safeParse(body);
 
   if (!validation.success) {
@@ -137,7 +166,8 @@ export async function PATCH(request: Request) {
 
   const { id, status } = validation.data;
 
-  const { data, error } = await supabaseAdmin
+  // 4. Update using the authenticated Supabase client.
+  const { data, error } = await supabase
     .from("enquiries")
     .update({
       status,
@@ -167,15 +197,28 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  // Development-only endpoint for now.
-  if (process.env.NODE_ENV !== "development") {
-    return NextResponse.json({ error: "Not found." }, { status: 404 });
+  // 1. Verify authentication and administrator membership.
+  const { supabase, userId, isAdmin } = await getAdminContext();
+
+  if (!userId) {
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401 },
+    );
   }
 
-  // Read the enquiry ID from the URL.
+  if (!isAdmin) {
+    return NextResponse.json(
+      { error: "Administrator access required." },
+      { status: 403 },
+    );
+  }
+
+  // 2. Read the enquiry ID from the URL.
   const url = new URL(request.url);
   const id = url.searchParams.get("id");
 
+  // 3. Validate the UUID.
   const validation = z.string().uuid().safeParse(id);
 
   if (!validation.success) {
@@ -185,8 +228,8 @@ export async function DELETE(request: Request) {
     );
   }
 
-  // Delete the matching database record.
-  const { data, error } = await supabaseAdmin
+  // 4. Delete using the authenticated client.
+  const { data, error } = await supabase
     .from("enquiries")
     .delete()
     .eq("id", validation.data)
