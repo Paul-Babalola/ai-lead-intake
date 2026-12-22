@@ -28,6 +28,44 @@ export default function EnquiryDashboard() {
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState("");
+
+  async function handleStatusChange(id: string, status: EnquiryStatus) {
+    setUpdatingId(id);
+    setUpdateError("");
+
+    try {
+      const response = await fetch("/api/enquiries", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          id,
+          status,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Could not update enquiry.");
+      }
+
+      setEnquiries((previousEnquiries) =>
+        previousEnquiries.map((enquiry) =>
+          enquiry.id === id ? { ...enquiry, status } : enquiry,
+        ),
+      );
+    } catch (error) {
+      setUpdateError(
+        error instanceof Error ? error.message : "Something went wrong.",
+      );
+    } finally {
+      setUpdatingId(null);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -96,7 +134,32 @@ export default function EnquiryDashboard() {
                 <td className="p-4">{enquiry.name}</td>
                 <td className="p-4">{enquiry.subject}</td>
                 <td className="p-4">{enquiry.priority ?? "Not analysed"}</td>
-                <td className="p-4">{enquiry.status}</td>
+                <td className="p-4">
+                  <select
+                    value={enquiry.status}
+                    disabled={updatingId === enquiry.id}
+                    onChange={(event) =>
+                      handleStatusChange(
+                        enquiry.id,
+                        event.target.value as EnquiryStatus,
+                      )
+                    }
+                    className="rounded-md border p-2 text-sm"
+                  >
+                    <option value="new">New</option>
+                    <option value="processing">Processing</option>
+                    <option value="needs_review">Needs Review</option>
+                    <option value="approved">Approved</option>
+                    <option value="closed">Closed</option>
+                    <option value="failed">Failed</option>
+                  </select>
+
+                  {updatingId === enquiry.id && (
+                    <span className="ml-2 text-xs text-gray-500">
+                      Saving...
+                    </span>
+                  )}
+                </td>{" "}
                 <td className="p-4">
                   {new Date(enquiry.created_at).toLocaleDateString()}
                 </td>
