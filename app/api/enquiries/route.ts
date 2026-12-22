@@ -73,7 +73,7 @@ export async function GET() {
 
   const { data, error } = await supabaseAdmin
     .from("enquiries")
-    .select("id, name, subject, status, created_at")
+    .select("id, name, subject, priority, status, created_at")
     .order("created_at", {
       ascending: false,
     })
