@@ -1,21 +1,20 @@
+import { Suspense } from "react";
 import { redirect, notFound } from "next/navigation";
 
 import EnquiryDashboard from "../../components/EnquiryDashboard";
 import { getAdminContext } from "@/lib/supabase/admin-auth";
 
-export default async function DashboardPage() {
-  const { userId, isAdmin } = await getAdminContext();
+function DashboardLoading() {
+  return (
+    <section className="rounded-xl border bg-white p-8 shadow-sm">
+      <p className="text-gray-500">
+        Verifying administrator access and loading dashboard...
+      </p>
+    </section>
+  );
+}
 
-  // Check whether the user is signed in.
-  if (!userId) {
-    redirect("/login");
-  }
-
-  // Check whether the user has administrator privileges.
-  if (!isAdmin) {
-    notFound();
-  }
-
+export default function DashboardPage() {
   return (
     <main className="min-h-screen bg-gray-50 p-8">
       <div className="mx-auto max-w-7xl">
@@ -29,12 +28,30 @@ export default async function DashboardPage() {
           </p>
         </div>
 
-        <section className="rounded-xl border bg-white p-5 shadow-sm">
-          <h2 className="mb-5 text-lg font-semibold">Recent Enquiries</h2>
-
-          <EnquiryDashboard />
-        </section>
+        <Suspense fallback={<DashboardLoading />}>
+          <ProtectedDashboard />
+        </Suspense>
       </div>
     </main>
+  );
+}
+
+async function ProtectedDashboard() {
+  const { userId, isAdmin } = await getAdminContext();
+
+  if (!userId) {
+    redirect("/login");
+  }
+
+  if (!isAdmin) {
+    notFound();
+  }
+
+  return (
+    <section className="rounded-xl border bg-white p-5 shadow-sm">
+      <h2 className="mb-5 text-lg font-semibold">Recent Enquiries</h2>
+
+      <EnquiryDashboard />
+    </section>
   );
 }

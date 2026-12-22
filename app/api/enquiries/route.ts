@@ -1,11 +1,70 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { enquirySchema } from "@/lib/validation/enquiry";
-import { supabaseAdmin } from "@/lib/supabase/admin";
+import { supabaseSubmission } from "@/lib/supabase/submission";
+import { randomUUID } from "node:crypto";
 import { getAdminContext } from "@/lib/supabase/admin-auth";
+import { enquiryRateLimiter } from "@/lib/redis";
+
+function getClientIdentifier(request: Request): string | null {
+  // All local requests share one development rate-limit bucket.
+  if (process.env.NODE_ENV === "development") {
+    return "local-development";
+  }
+
+  // Vercel provides a platform-controlled client IP header.
+  if (process.env.VERCEL === "1") {
+    return (
+      request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+      null
+    );
+  }
+
+  return null;
+}
 
 export async function POST(request: Request) {
-  // 1. Read the incoming request
+  // Rate-limit customer submissions.
+  const identifier = getClientIdentifier(request);
+
+  if (!identifier) {
+    return NextResponse.json(
+      { error: "Submission protection is not configured." },
+      { status: 503 },
+    );
+  }
+
+  try {
+    const { success, limit, remaining, reset } =
+      await enquiryRateLimiter.limit(identifier);
+
+    if (!success) {
+      const retryAfter = Math.max(1, Math.ceil((reset - Date.now()) / 1000));
+
+      return NextResponse.json(
+        {
+          error: "Too many submissions. Please try again later.",
+        },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(retryAfter),
+            "X-RateLimit-Limit": String(limit),
+            "X-RateLimit-Remaining": String(remaining),
+          },
+        },
+      );
+    }
+  } catch (error) {
+    console.error("Rate limiter unavailable:", error);
+
+    return NextResponse.json(
+      { error: "Submission service temporarily unavailable." },
+      { status: 503 },
+    );
+  }
+
+  // 1. Read the incoming request.
   let body: unknown;
 
   try {
@@ -17,7 +76,7 @@ export async function POST(request: Request) {
     );
   }
 
-  // 2. Validate the submitted information
+  // 2. Validate the customer information.
   const validation = enquirySchema.safeParse(body);
 
   if (!validation.success) {
@@ -32,21 +91,21 @@ export async function POST(request: Request) {
 
   const enquiry = validation.data;
 
-  // 3. Save the enquiry to Supabase
-  const { data, error } = await supabaseAdmin
-    .from("enquiries")
-    .insert({
-      name: enquiry.name,
-      email: enquiry.email,
-      company: enquiry.company || null,
-      subject: enquiry.subject,
-      message: enquiry.message,
-      status: "new",
-    })
-    .select("id, status, created_at")
-    .single();
+  // 3. Generate an enquiry ID on the server.
+  const enquiryId = randomUUID();
 
-  // 4. Handle database errors
+  // 4. Insert using the restricted submission client.
+  const { error } = await supabaseSubmission.from("enquiries").insert({
+    id: enquiryId,
+    name: enquiry.name,
+    email: enquiry.email,
+    company: enquiry.company || null,
+    subject: enquiry.subject,
+    message: enquiry.message,
+    status: "new",
+  });
+
+  // 5. Handle database errors.
   if (error) {
     console.error("Enquiry creation failed:", error);
 
@@ -56,11 +115,14 @@ export async function POST(request: Request) {
     );
   }
 
-  // 5. Return a successful response
+  // 6. Return the generated ID.
   return NextResponse.json(
     {
       message: "Enquiry received successfully.",
-      enquiry: data,
+      enquiry: {
+        id: enquiryId,
+        status: "new",
+      },
     },
     { status: 201 },
   );
