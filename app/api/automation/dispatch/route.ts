@@ -101,6 +101,7 @@ export async function POST(request: Request) {
           processed_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
           last_error: null,
+          claimed_at: null,
         })
         .eq("id", event.id)
         .eq("status", "processing");
@@ -131,6 +132,7 @@ export async function POST(request: Request) {
           last_error: message.slice(0, 1000),
           next_attempt_at: nextAttempt,
           updated_at: new Date().toISOString(),
+          claimed_at: null,
         })
         .eq("id", event.id)
         .eq("status", "processing");
