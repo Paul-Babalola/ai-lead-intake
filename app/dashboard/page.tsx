@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect, notFound } from "next/navigation";
+import { connection } from "next/server";
 
 import EnquiryDashboard from "../../components/EnquiryDashboard";
 import { getAdminContext } from "@/lib/supabase/admin-auth";
@@ -37,6 +38,8 @@ export default function DashboardPage() {
 }
 
 async function ProtectedDashboard() {
+  await connection();
+
   const { userId, isAdmin } = await getAdminContext();
 
   if (!userId) {

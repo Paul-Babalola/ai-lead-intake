@@ -150,7 +150,23 @@ export async function GET() {
   // PostgreSQL RLS policies will enforce access.
   const { data, error } = await supabase
     .from("enquiries")
-    .select("id, name, subject, priority, status, created_at")
+    .select(
+      `
+      id,
+      name,
+      email,
+      company,
+      subject,
+      message,
+      category,
+      priority,
+      summary,
+      draft_response,
+      requires_human_review,
+      status,
+      created_at
+    `,
+    )
     .order("created_at", {
       ascending: false,
     })
