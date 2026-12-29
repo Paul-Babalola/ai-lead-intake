@@ -26,6 +26,15 @@ type Enquiry = {
   created_at: string;
 };
 
+type EnquiryActivity = {
+  id: string;
+  actor_type: "customer" | "admin" | "system";
+  action: string;
+  description: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
+};
+
 type StatusFilter = "all" | EnquiryStatus;
 type PriorityFilter = "all" | "low" | "normal" | "high";
 
@@ -60,6 +69,13 @@ export default function EnquiryDashboard() {
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
   const [draftEdits, setDraftEdits] = useState<Record<string, string>>({});
   const [savingDraftId, setSavingDraftId] = useState<string | null>(null);
+  const [expandedActivityId, setExpandedActivityId] =
+    useState<string | null>(null);
+  const [activitiesByEnquiry, setActivitiesByEnquiry] =
+    useState<Record<string, EnquiryActivity[]>>({});
+  const [activityLoadingId, setActivityLoadingId] =
+    useState<string | null>(null);
+  const [activityError, setActivityError] = useState("");
 
   async function handleStatusChange(id: string, status: EnquiryStatus) {
     setUpdatingId(id);
@@ -138,6 +154,51 @@ export default function EnquiryDashboard() {
       );
     } finally {
       setSavingDraftId(null);
+    }
+  }
+
+  async function toggleActivityHistory(enquiryId: string) {
+    if (expandedActivityId === enquiryId) {
+      setExpandedActivityId(null);
+      return;
+    }
+
+    setExpandedActivityId(enquiryId);
+    setActivityError("");
+
+    // Reuse previously fetched activity history.
+    if (activitiesByEnquiry[enquiryId] !== undefined) {
+      return;
+    }
+
+    setActivityLoadingId(enquiryId);
+
+    try {
+      const response = await fetch(
+        `/api/enquiries/${enquiryId}/activities`,
+        { cache: "no-store" },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          result.error || "Could not load activity history.",
+        );
+      }
+
+      setActivitiesByEnquiry((previous) => ({
+        ...previous,
+        [enquiryId]: result.activities,
+      }));
+    } catch (error) {
+      setActivityError(
+        error instanceof Error
+          ? error.message
+          : "Could not load activity history.",
+      );
+    } finally {
+      setActivityLoadingId(null);
     }
   }
 
@@ -519,6 +580,63 @@ export default function EnquiryDashboard() {
                       <option value="failed">Failed</option>
                     </select>
                   </div>
+                </div>
+
+                {/* Activity History */}
+                <div className="border-t pt-4">
+                  <button
+                    type="button"
+                    onClick={() => toggleActivityHistory(enquiry.id)}
+                    className="text-sm font-medium text-blue-700 hover:underline"
+                  >
+                    {expandedActivityId === enquiry.id
+                      ? "Hide activity history"
+                      : "View activity history"}
+                  </button>
+
+                  {expandedActivityId === enquiry.id && (
+                    <div className="mt-4">
+                      {activityLoadingId === enquiry.id ? (
+                        <p className="text-sm text-gray-500">
+                          Loading activity...
+                        </p>
+                      ) : activityError ? (
+                        <p className="text-sm text-red-600">
+                          {activityError}
+                        </p>
+                      ) : activitiesByEnquiry[enquiry.id]?.length ? (
+                        <ol className="ml-2 space-y-4 border-l border-gray-200">
+                          {activitiesByEnquiry[enquiry.id].map((activity) => (
+                            <li key={activity.id} className="relative ml-5">
+                              <span className="absolute -left-[26px] top-1.5 h-3 w-3 rounded-full border-2 border-blue-500 bg-white" />
+
+                              <p className="text-sm font-semibold text-gray-900">
+                                {formatLabel(activity.action)}
+                              </p>
+
+                              <p className="mt-1 text-sm text-gray-600">
+                                {activity.description}
+                              </p>
+
+                              <div className="mt-1 flex flex-wrap gap-2 text-xs text-gray-500">
+                                <span>
+                                  By: {formatLabel(activity.actor_type)}
+                                </span>
+                                <span>·</span>
+                                <span>
+                                  {new Date(activity.created_at).toLocaleString()}
+                                </span>
+                              </div>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <p className="text-sm text-gray-500">
+                          No activity recorded yet.
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </article>
