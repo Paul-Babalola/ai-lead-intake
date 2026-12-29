@@ -1,85 +1,96 @@
 # AI Lead Intake & Follow-up Automation
 
-An AI-powered business automation application that helps
-businesses manage, analyse and respond to customer enquiries.
+An enquiry management application combining full-stack development, workflow automation, AI-assisted analysis and human-reviewed customer communication.
+
+**Live application:** https://ai-lead-intake.vercel.app/
 
 ## Overview
 
-Businesses receive customer enquiries through different
-channels. Manually reviewing, categorising and responding
-to every enquiry can be time-consuming.
+AI Lead Intake helps businesses manage customer enquiries through a centralized application.
 
-This project aims to automate parts of that process using
-AI and workflow automation.
+Customers submit enquiries through a web form. The application validates and stores the information in Supabase. An automation pipeline is designed to classify enquiries, assign priorities, generate summaries and prepare suggested responses for administrator review.
 
-The application receives customer enquiries, stores them,
-analyses their content and generates suggested responses
-for human review.
+AI-generated responses require human approval before customer communication.
 
-## Planned Features
+## Features
 
-- Customer enquiry submission
-- Input validation
-- Automated enquiry processing
-- AI-powered enquiry classification
-- Enquiry priority assignment
-- AI-generated summaries
-- Suggested response generation
-- Admin dashboard
+- Customer enquiry submission and validation
+- Supabase database integration
+- Protected administrator authentication
+- Enquiry dashboard and status management
+- Category and priority assignment
+- AI analysis pipeline (currently using mock results)
+- Suggested response display
 - Human approval workflow
-- Enquiry status tracking
+- Event-driven automation
+- Duplicate-event prevention
+- Retry and failure recovery
 
 ## Technology Stack
 
-| Technology   | Purpose                     |
-| ------------ | --------------------------- |
-| Next.js      | Full-stack application      |
-| React        | User interface              |
-| TypeScript   | Application programming     |
-| Tailwind CSS | Styling                     |
-| PostgreSQL   | Database                    |
-| Supabase     | Database and authentication |
-| n8n          | Workflow automation         |
-| OpenAI API   | AI integration              |
+| Technology | Purpose |
+|---|---|
+| Next.js | Full-stack application |
+| React | User interface |
+| TypeScript | Application logic |
+| Tailwind CSS | Styling |
+| Supabase | Database and authentication |
+| PostgreSQL | Database |
+| n8n | Workflow automation |
+| Docker | Local automation environment |
+| Vercel | Application hosting |
+| Anthropic Claude | Planned AI provider |
 
-## Planned Workflow
+## Architecture
 
-1. Customer submits an enquiry.
-2. Application validates the information.
-3. Enquiry is stored in the database.
-4. n8n receives the enquiry.
-5. AI analyses and categorises it.
-6. AI generates a summary and response draft.
-7. Results are saved in the database.
-8. An administrator reviews and approves the draft.
+See [System Architecture](docs/architecture.md).
 
-## Getting Started
+## Current Project Status
+
+| Component | Status |
+|---|---|
+| Next.js application | Deployed on Vercel |
+| Supabase | Connected |
+| Customer enquiry form | Implemented |
+| Admin dashboard | Implemented and tested |
+| Event dispatcher | Locally tested |
+| Duplicate prevention | Tested |
+| Failure recovery | Tested |
+| n8n workflows | Locally tested |
+| Production n8n connection | Pending |
+| AI analysis | Mock implementation |
+| Claude integration | Pending API access |
+| Email sending | Not implemented |
+
+The n8n workflows are exported in `automation/n8n/`. They currently run locally through Docker and are not connected to the deployed Vercel application.
+
+## Local Development
 
 ### Prerequisites
 
 - Node.js
 - npm
 - Git
+- Supabase project
+- Docker Desktop (for local n8n)
 
 ### Installation
 
 Clone the repository:
 
 ```bash
-git clone YOUR_REPOSITORY_URL
-```
-
-Navigate into the project:
-
-```bash
+git clone https://github.com/Paul-Babalola/ai-lead-intake.git
 cd ai-lead-intake
-```
-
-Install dependencies:
-
-```bash
 npm install
 ```
+
+Configure environment variables:
+
+```bash
+cp .env.example .env.local
+```
+
+Populate `.env.local` with your own development credentials.
 
 Start the development server:
 
@@ -87,16 +98,42 @@ Start the development server:
 npm run dev
 ```
 
-Open http://localhost:3000 in your browser.
+Open http://localhost:3000.
 
-## Project Status
+### Production Build
 
-Currently in development.
+```bash
+npm run build
+```
 
-The initial project setup has been completed.
-Backend, database and automation features are
-planned for subsequent development stages.
+## n8n Workflows
+
+Exported workflow definitions:
+
+- `automation/n8n/ai-lead-intake.json`
+- `automation/n8n/scheduled-dispatcher.json`
+
+See [n8n Workflow Documentation](automation/n8n/README.md).
+
+Credentials must be configured separately in n8n. Never commit API keys, passwords or tokens.
+
+## Roadmap
+
+- Complete production n8n integration
+- Integrate Anthropic Claude
+- Improve dashboard filtering and analytics
+- Add editable AI-generated responses
+- Implement administrator-approved email sending
+- Add communication tracking and monitoring
+
+## Security
+
+- Keep secrets in environment variables
+- Never commit `.env.local`
+- Protect administrator endpoints
+- Enforce database access policies
+- Require human approval before sending customer responses
 
 ## License
 
-To be determined.
+No open-source licence has been assigned to this repository.

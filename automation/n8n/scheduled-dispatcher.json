@@ -1,0 +1,73 @@
+{
+  "name": "AI Lead Intake - Scheduled Dispatcher",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "bc0186ed-933d-4250-8eb3-7927c0e45ebc",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:3000/api/automation/dispatch",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "2d488c69-efe5-4528-963d-a7c94705d90c",
+      "name": "Dispatch Pending Enquiries",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "hsi5rzc9xxJYjxtm",
+          "name": "Next.js Dispatcher Auth"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Pending Enquiries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "901d6fa0-9108-4c54-b1dc-a2436a2ebbaa",
+  "meta": {
+    "instanceId": "8d116cb433014b18313d6c75994ce96d62a2a3957f6a7fecd211a81f231f7b47"
+  },
+  "nodeGroups": [],
+  "id": "rwBtFC78eCL2WfG3",
+  "tags": []
+}
