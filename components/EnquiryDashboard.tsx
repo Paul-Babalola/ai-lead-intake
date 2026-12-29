@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 type EnquiryStatus =
   | "new"
@@ -26,10 +26,8 @@ type Enquiry = {
   created_at: string;
 };
 
-type EnquiriesResponse = {
-  enquiries: Enquiry[];
-  count: number;
-};
+type StatusFilter = "all" | EnquiryStatus;
+type PriorityFilter = "all" | "low" | "normal" | "high";
 
 const statusStyles: Record<EnquiryStatus, string> = {
   new: "bg-blue-50 text-blue-700",
@@ -56,6 +54,10 @@ export default function EnquiryDashboard() {
   const [error, setError] = useState("");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [updateError, setUpdateError] = useState("");
+
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
 
   async function handleStatusChange(id: string, status: EnquiryStatus) {
     setUpdatingId(id);
@@ -104,7 +106,7 @@ export default function EnquiryDashboard() {
           throw new Error("Could not retrieve enquiries.");
         }
 
-        const result: EnquiriesResponse = await response.json();
+        const result = await response.json();
         setEnquiries(result.enquiries);
       } catch (error) {
         if (error instanceof Error && error.name !== "AbortError") {
@@ -122,20 +124,41 @@ export default function EnquiryDashboard() {
     return () => controller.abort();
   }, []);
 
+  // Search and filter enquiries.
+  const filteredEnquiries = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
+    return enquiries.filter((enquiry) => {
+      const matchesSearch =
+        !query ||
+        [
+          enquiry.name,
+          enquiry.email,
+          enquiry.company ?? "",
+          enquiry.subject,
+          enquiry.message,
+        ].some((value) => value.toLowerCase().includes(query));
+
+      const matchesStatus =
+        statusFilter === "all" || enquiry.status === statusFilter;
+
+      const matchesPriority =
+        priorityFilter === "all" || enquiry.priority === priorityFilter;
+
+      return matchesSearch && matchesStatus && matchesPriority;
+    });
+  }, [enquiries, search, statusFilter, priorityFilter]);
+
   const reviewCount = enquiries.filter(
-    (enquiry) => enquiry.status === "needs_review",
+    (e) => e.status === "needs_review",
   ).length;
 
-  const newCount = enquiries.filter(
-    (enquiry) => enquiry.status === "new",
-  ).length;
+  const newCount = enquiries.filter((e) => e.status === "new").length;
 
-  const approvedCount = enquiries.filter(
-    (enquiry) => enquiry.status === "approved",
-  ).length;
+  const approvedCount = enquiries.filter((e) => e.status === "approved").length;
 
   const highPriorityCount = enquiries.filter(
-    (enquiry) => enquiry.priority === "high",
+    (e) => e.priority === "high",
   ).length;
 
   if (isLoading) {
@@ -148,7 +171,7 @@ export default function EnquiryDashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Dashboard statistics */}
+      {/* Overview */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[
           { label: "Total enquiries", value: enquiries.length },
@@ -167,9 +190,7 @@ export default function EnquiryDashboard() {
 
       {highPriorityCount > 0 && (
         <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          {highPriorityCount} high-priority{" "}
-          {highPriorityCount === 1 ? "enquiry needs" : "enquiries need"}{" "}
-          attention.
+          {highPriorityCount} high-priority enquiries need attention.
         </p>
       )}
 
@@ -179,49 +200,96 @@ export default function EnquiryDashboard() {
         </p>
       )}
 
-      {/* Enquiry list */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900">
-              All enquiries
-            </h3>
-            <p className="mt-1 text-sm text-gray-500">
-              Review customer enquiries and AI-generated suggestions.
-            </p>
-          </div>
-
-          <span className="text-sm text-gray-500">
-            {enquiries.length} records
-          </span>
+      {/* Search and filters */}
+      <section className="space-y-4">
+        <div>
+          <h3 className="text-lg font-semibold text-gray-900">All enquiries</h3>
+          <p className="text-sm text-gray-500">
+            Search, filter and manage customer enquiries.
+          </p>
         </div>
 
-        {enquiries.length === 0 ? (
+        <div className="grid gap-3 md:grid-cols-3">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search name, email or subject..."
+            className="rounded-lg border bg-white px-4 py-3 text-sm outline-none focus:border-blue-500 md:col-span-1"
+          />
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+            className="rounded-lg border bg-white px-4 py-3 text-sm"
+          >
+            <option value="all">All statuses</option>
+            <option value="new">New</option>
+            <option value="processing">Processing</option>
+            <option value="needs_review">Needs Review</option>
+            <option value="approved">Approved</option>
+            <option value="closed">Closed</option>
+            <option value="failed">Failed</option>
+          </select>
+
+          <select
+            value={priorityFilter}
+            onChange={(e) =>
+              setPriorityFilter(e.target.value as PriorityFilter)
+            }
+            className="rounded-lg border bg-white px-4 py-3 text-sm"
+          >
+            <option value="all">All priorities</option>
+            <option value="low">Low</option>
+            <option value="normal">Normal</option>
+            <option value="high">High</option>
+          </select>
+        </div>
+
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-gray-500">
+            Showing {filteredEnquiries.length} of {enquiries.length} enquiries
+          </p>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSearch("");
+              setStatusFilter("all");
+              setPriorityFilter("all");
+            }}
+            className="text-sm font-medium text-blue-700 hover:underline"
+          >
+            Clear filters
+          </button>
+        </div>
+      </section>
+
+      {/* Enquiry cards */}
+      <div className="space-y-4">
+        {filteredEnquiries.length === 0 ? (
           <div className="rounded-xl border bg-white p-10 text-center">
-            <p className="font-medium text-gray-800">No enquiries yet.</p>
+            <p className="font-medium text-gray-800">No matching enquiries.</p>
             <p className="mt-1 text-sm text-gray-500">
-              New customer enquiries will appear here.
+              Try changing your search or filters.
             </p>
           </div>
         ) : (
-          enquiries.map((enquiry) => (
+          filteredEnquiries.map((enquiry) => (
             <article
               key={enquiry.id}
               className="overflow-hidden rounded-xl border bg-white shadow-sm"
             >
               <div className="space-y-4 p-5">
-                {/* Customer information */}
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                   <div>
                     <h4 className="font-semibold text-gray-900">
                       {enquiry.subject}
                     </h4>
-
                     <p className="mt-1 text-sm text-gray-600">
                       {enquiry.name}
                       {enquiry.company ? ` · ${enquiry.company}` : ""}
                     </p>
-
                     <a
                       href={`mailto:${encodeURIComponent(enquiry.email)}`}
                       className="mt-1 inline-block text-sm text-blue-700 hover:underline"
@@ -232,18 +300,14 @@ export default function EnquiryDashboard() {
 
                   <div className="flex flex-wrap gap-2">
                     <span
-                      className={`rounded-full px-3 py-1 text-xs font-medium ${
-                        statusStyles[enquiry.status]
-                      }`}
+                      className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyles[enquiry.status]}`}
                     >
                       {formatLabel(enquiry.status)}
                     </span>
 
                     {enquiry.priority && (
                       <span
-                        className={`rounded-full px-3 py-1 text-xs font-medium ${
-                          priorityStyles[enquiry.priority]
-                        }`}
+                        className={`rounded-full px-3 py-1 text-xs font-medium ${priorityStyles[enquiry.priority]}`}
                       >
                         {formatLabel(enquiry.priority)} priority
                       </span>
@@ -251,7 +315,6 @@ export default function EnquiryDashboard() {
                   </div>
                 </div>
 
-                {/* Original message */}
                 <div className="rounded-lg bg-gray-50 p-4">
                   <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
                     Customer message
@@ -261,14 +324,12 @@ export default function EnquiryDashboard() {
                   </p>
                 </div>
 
-                {/* AI analysis */}
                 {enquiry.summary || enquiry.draft_response ? (
                   <div className="space-y-4 rounded-lg border border-blue-100 bg-blue-50/40 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h5 className="font-semibold text-gray-900">
                         AI analysis
                       </h5>
-
                       {enquiry.category && (
                         <span className="rounded-full bg-white px-3 py-1 text-xs font-medium text-blue-800">
                           {formatLabel(enquiry.category)}
@@ -309,7 +370,6 @@ export default function EnquiryDashboard() {
                   </p>
                 )}
 
-                {/* Date and review actions */}
                 <div className="flex flex-col justify-between gap-3 border-t pt-4 sm:flex-row sm:items-center">
                   <p className="text-xs text-gray-500">
                     Submitted {new Date(enquiry.created_at).toLocaleString()}
@@ -342,18 +402,14 @@ export default function EnquiryDashboard() {
                       </>
                     )}
 
-                    <label className="sr-only" htmlFor={`status-${enquiry.id}`}>
-                      Change enquiry status
-                    </label>
-
                     <select
-                      id={`status-${enquiry.id}`}
+                      aria-label={`Change status for ${enquiry.subject}`}
                       value={enquiry.status}
                       disabled={updatingId === enquiry.id}
-                      onChange={(event) =>
+                      onChange={(e) =>
                         handleStatusChange(
                           enquiry.id,
-                          event.target.value as EnquiryStatus,
+                          e.target.value as EnquiryStatus,
                         )
                       }
                       className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700"
