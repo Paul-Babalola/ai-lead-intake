@@ -58,6 +58,8 @@ export default function EnquiryDashboard() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
+  const [draftEdits, setDraftEdits] = useState<Record<string, string>>({});
+  const [savingDraftId, setSavingDraftId] = useState<string | null>(null);
 
   async function handleStatusChange(id: string, status: EnquiryStatus) {
     setUpdatingId(id);
@@ -89,6 +91,53 @@ export default function EnquiryDashboard() {
       );
     } finally {
       setUpdatingId(null);
+    }
+  }
+
+  async function handleDraftSave(id: string, draft: string) {
+    setSavingDraftId(id);
+    setUpdateError("");
+
+    try {
+      const response = await fetch("/api/enquiries", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          id,
+          draft_response: draft,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Could not save draft.");
+      }
+
+      setEnquiries((previous) =>
+        previous.map((enquiry) =>
+          enquiry.id === id
+            ? {
+                ...enquiry,
+                draft_response: result.enquiry.draft_response,
+              }
+            : enquiry,
+        ),
+      );
+
+      setDraftEdits((previous) => {
+        const updated = { ...previous };
+        delete updated[id];
+        return updated;
+      });
+    } catch (error) {
+      setUpdateError(
+        error instanceof Error ? error.message : "Could not save draft.",
+      );
+    } finally {
+      setSavingDraftId(null);
     }
   }
 
@@ -348,18 +397,66 @@ export default function EnquiryDashboard() {
                       </div>
                     )}
 
-                    {enquiry.draft_response && (
+                    {(enquiry.draft_response || enquiry.status === "needs_review") && (
                       <div>
-                        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
                           Suggested response
                         </p>
-                        <div className="rounded-lg border bg-white p-4">
-                          <p className="whitespace-pre-wrap text-sm leading-6 text-gray-700">
-                            {enquiry.draft_response}
-                          </p>
-                        </div>
+
+                        {enquiry.status === "needs_review" ? (
+                          <div className="space-y-3">
+                            <textarea
+                              value={
+                                draftEdits[enquiry.id] ??
+                                enquiry.draft_response ??
+                                ""
+                              }
+                              onChange={(event) =>
+                                setDraftEdits((previous) => ({
+                                  ...previous,
+                                  [enquiry.id]: event.target.value,
+                                }))
+                              }
+                              maxLength={4000}
+                              rows={5}
+                              className="w-full rounded-lg border bg-white p-4 text-sm leading-6 text-gray-700 focus:border-blue-500 focus:outline-none"
+                              placeholder="Write or edit the suggested response..."
+                            />
+
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs text-gray-500">
+                                {(draftEdits[enquiry.id] ?? enquiry.draft_response ?? "").length}/4000 characters
+                              </span>
+
+                              <button
+                                type="button"
+                                disabled={
+                                  savingDraftId === enquiry.id ||
+                                  !(draftEdits[enquiry.id] ?? enquiry.draft_response ?? "").trim() ||
+                                  draftEdits[enquiry.id] === undefined
+                                }
+                                onClick={() =>
+                                  handleDraftSave(
+                                    enquiry.id,
+                                    draftEdits[enquiry.id] ?? enquiry.draft_response ?? "",
+                                  )
+                                }
+                                className="rounded-lg border border-blue-700 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+                              >
+                                {savingDraftId === enquiry.id ? "Saving..." : "Save draft"}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="rounded-lg border bg-white p-4">
+                            <p className="whitespace-pre-wrap text-sm leading-6 text-gray-700">
+                              {enquiry.draft_response}
+                            </p>
+                          </div>
+                        )}
+
                         <p className="mt-2 text-xs text-gray-500">
-                          AI-generated suggestion. Review before using.
+                          Review and edit the AI-generated suggestion before approval.
                         </p>
                       </div>
                     )}

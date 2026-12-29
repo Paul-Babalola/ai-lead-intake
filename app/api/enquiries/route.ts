@@ -190,20 +190,26 @@ export async function GET() {
 const updateEnquirySchema = z
   .object({
     id: z.string().uuid(),
-
-    status: z.enum([
-      "new",
-      "processing",
-      "needs_review",
-      "approved",
-      "closed",
-      "failed",
-    ]),
+    status: z
+      .enum([
+        "new",
+        "processing",
+        "needs_review",
+        "approved",
+        "closed",
+        "failed",
+      ])
+      .optional(),
+    draft_response: z.string().trim().min(1).max(4000).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (value) =>
+      (value.status !== undefined) !== (value.draft_response !== undefined),
+    { message: "Provide exactly one update field." },
+  );
 
 export async function PATCH(request: Request) {
-  // 1. Verify authentication and administrator membership.
   const { supabase, userId, isAdmin } = await getAdminContext();
 
   if (!userId) {
@@ -220,7 +226,6 @@ export async function PATCH(request: Request) {
     );
   }
 
-  // 2. Read the request body.
   let body: unknown;
 
   try {
@@ -232,7 +237,6 @@ export async function PATCH(request: Request) {
     );
   }
 
-  // 3. Validate the information.
   const validation = updateEnquirySchema.safeParse(body);
 
   if (!validation.success) {
@@ -242,18 +246,32 @@ export async function PATCH(request: Request) {
     );
   }
 
-  const { id, status } = validation.data;
+  const { id, status, draft_response } = validation.data;
+  const updatedAt = new Date().toISOString();
 
-  // 4. Update using the authenticated Supabase client.
-  const { data, error } = await supabase
-    .from("enquiries")
-    .update({
-      status,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", id)
-    .select("id, name, status, updated_at")
-    .maybeSingle();
+  const updateResult =
+    draft_response !== undefined
+      ? await supabase
+          .from("enquiries")
+          .update({
+            draft_response,
+            updated_at: updatedAt,
+          })
+          .eq("id", id)
+          .eq("status", "needs_review")
+          .select("id, name, status, draft_response, updated_at")
+          .maybeSingle()
+      : await supabase
+          .from("enquiries")
+          .update({
+            status: status!,
+            updated_at: updatedAt,
+          })
+          .eq("id", id)
+          .select("id, name, status, draft_response, updated_at")
+          .maybeSingle();
+
+  const { data, error } = updateResult;
 
   if (error) {
     console.error("Enquiry update failed:", error);
@@ -265,6 +283,30 @@ export async function PATCH(request: Request) {
   }
 
   if (!data) {
+    if (draft_response !== undefined) {
+      const { data: existing, error: lookupError } = await supabase
+        .from("enquiries")
+        .select("id")
+        .eq("id", id)
+        .maybeSingle();
+
+      if (lookupError) {
+        console.error("Enquiry lookup failed:", lookupError);
+
+        return NextResponse.json(
+          { error: "Could not verify enquiry." },
+          { status: 500 },
+        );
+      }
+
+      if (existing) {
+        return NextResponse.json(
+          { error: "Only enquiries awaiting review can be edited." },
+          { status: 409 },
+        );
+      }
+    }
+
     return NextResponse.json({ error: "Enquiry not found." }, { status: 404 });
   }
 
