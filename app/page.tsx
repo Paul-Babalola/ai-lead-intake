@@ -7,7 +7,8 @@ export default function Home() {
         <h1 className="text-3xl font-bold text-gray-900">Contact Us</h1>
 
         <p className="mt-2 mb-8 text-gray-600">
-          Have a question? Send us an enquiry and we'll get back to you.
+          Have a question? Send us an enquiry and we&apos;ll get back to
+          you.{" "}
         </p>
 
         <div className="rounded-xl border bg-white p-6 shadow-sm">

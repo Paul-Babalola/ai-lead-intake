@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const BATCH_SIZE = 5;
-const MAX_ATTEMPTS = 5;
 
 type AutomationEvent = {
   id: string;
@@ -115,8 +114,6 @@ export async function POST(request: Request) {
       const message = error instanceof Error ? error.message : "Unknown error";
 
       console.error(`Automation event ${event.id} failed:`, message);
-
-      const exhausted = event.attempts >= MAX_ATTEMPTS;
 
       // Exponential backoff: 1, 2, 4, 8 minutes.
       const delayMinutes = Math.min(60, 2 ** Math.max(0, event.attempts - 1));
